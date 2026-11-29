@@ -1,0 +1,783 @@
+# @name    Adventskalender
+# @desc    Advent calendar with 24 animated pixel motifs: open a little door each day with the button or the knob, an Advent wreath with one more candle every Advent Sunday and a Christmas carol for every door. Countdown in November, then Merry Christmas, a New Year's Eve countdown and New Year fireworks (52x16, Ulanzi TC002)
+# @author  Hank_the_Tank / Claude
+# @version 1.1
+# @display 52x16
+# @config  lang  select "Language"            default=English options=English,Deutsch group="Calendar" help="Language of the texts on the panel (motif names, days, greetings)"
+# @config  dcol  color  "Door colour"         default=#B01E28 group="Calendar"
+# @config  ab    number "Countdown from"      default=30 min=0 max=60 unit=days group="Calendar" help="The countdown appears this many days before 1 December, 0 = off"
+# @config  besch text   "Presents at"         default="18:00" maxlen=5 group="Calendar" help="On 24 December the app counts down to this time, empty = off"
+# @config  silv  bool   "New Year's Eve"      default=true group="Calendar" help="27-31 December countdown to midnight, fireworks on 1 January"
+# @config  snow  bool   "Snowfall"            default=true group="Calendar"
+# @config  snd   bool   "Sound effects"       default=true group="Sound"
+# @config  lied  bool   "Carol when opening"  default=true group="Sound"
+# @config  test  text   "Test date"           default="" maxlen=11 group="Test" help="To try it out, e.g. 12-07 or 12-31 23:59 (MM-DD HH:MM). Empty = real date"
+import math
+import string
+
+class Adventskalender
+  var bm, gd, keys, pc, mot, nm, tx, rn, cs, wr, bg, lc, gp   # tables; tx: panel words
+  var dcol, ab, bz, silv, snow, snd, lied                 # settings
+  var fk, f0, fdn, fs                                     # test date
+  var dn, sec, y, m, d, ls, lsm, lb                       # time: day number, seconds of day, date
+  var mode, lit, op, vd, mo, g1, s1, s2, w1, w2, w3, w4   # state and prepared texts
+  var vis, t0, to, tk, tv, bt, cue, cn, fj, sh, dg        # animation and sound timing
+  var sx, songs, one                                      # sound texts; the digit list [1]
+
+  def init()
+    # Block digits 3x5, drawn at 2x (the 1 is drawn slim in dig())
+    self.bm = [0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF]
+    self.gd = [0xFFF4B0, 0xFFE070, 0xFFC830, 0xF0A020, 0xC87810]   # gold, top to bottom
+    self.gp = [0xFFC830, 0xFFF4B0, 0xFFC830, 0xE08A10]               # gold ramp for text
+    # Motif palette: one character per pixel; F flame, * sparkle, L fairy light, Z gold shimmer
+    self.keys = ".WwgkRrPGhlYyOBbTUuCSMF*LZ"
+    self.pc = [0, 0xF0F0F0, 0x9AA8BC, 0x5A6070, 0x30323C, 0xE0182A, 0x86101A, 0xFF6A9A,
+               0x18A040, 0x0A5222, 0x6CD048, 0xFFC830, 0xA86E10, 0xFF7A18, 0x8C4A1C, 0x4E260C,
+               0xD08038, 0x3A7CFF, 0x182E88, 0x8CE4FF, 0xFFC09A, 0x9A40D8, 0xFFB020, 0xFFFFFF,
+               0xFF3060, 0xFFE070]
+    self.mot = [
+      ".......YY..............YY.............YZYY............YYYY...........YYWZYY.....YYYYYYZWWYYYYYYY.YYYYYYWYYYYYYy...YYYYYYYYYYYy.....YYYYYYYYYy.......YYYYYYYy........YYYYYYYy.......YYYYyyYYYy......YYYy..yYYy.....YYYy....yYYy....YYy......yYy..................",
+      ".......................F..............FFF.............FYF..............Y...............b.............RRRRR...........RWRRr...........RWRRr...........RWRRr...........RRRRr...........RRRRr........hGGRRRRrGGh....hGlGGYYYGGlGh....hGG.RyR.GGh.........R.R.......",
+      "......kkk.............kkk............kRRRk..........kkkkkkk..........WWWWW..........WkWWWkW.........WWWOOOO.........WwkkkwW..........WWWWW.........RRRRRRRRR......WWWWRRWWWWW....WWWWWkWRWWWww...WWWWWWWRWWWww...WWWWWkWWWWWww....wWWWWWWWWww......wwwwwwwww....",
+      "......TTTT...........TTTTTT..........TkTTkT..........TTTTTT..........TWWWWT.......TTTTTTTTTTTT...TWTTTTRTTTTWT...TTTTTTTTTTTTT........TRTT............TTTT...........TTWWTT..........TTTTTT.........TTT..TTT.......TTT....TTT......TWT....TWT......TTT....TTT...",
+      ".......R..............RRR............RRrRR.............Y..............YYY............YZYYY..........YYZYYYy.........YZYYYYy.........YZYYYYy........YYZYYYYYy.......YYYYYYYYy......YYYYYYYYYYy....YYYYYYYYYYYYy...yyyyyyyyyyyyy........yYy..............y........",
+      ".......................WWWWWW..........WWWWWW..........RRRRRR..........RRRRRR..........RRRRRR..........RRRRRR..........RRRRRR..........RRRRRR..........RRRRRR.....YY...RRRRRR....YZYY.RRRRRRr...RRRRRRRRRRRRr...RRRRRRRRRRRRr...rrrrrrrrrrrr....kkkkkkkkkkkkk...",
+      "......................RRWW...........WRRWWRR........WW....RRW.......RR.....WW.......RR.....WR.......W......RR..............WW.............RRW.............RWW.............WRR.............WWR.............RRW.............RWW.............WRR...................",
+      "....................YY...YY........Y..Y.Y..Y.......Y...YY..Y........YY.YY.Y......RRRRRRYYRRRRR...RRRRRRYZRRRRR...rrrrrrYYrrrrr....RRRRRYYRRRR.....RRRRRYYRRRR.....YYYYYYZYYYY.....RRRRRYYRRRR.....RRRRRYYRRRR.....RRRRRYYRRRR.....rrrrrYYrrrr...................",
+      ".......C.............C.C.C............CCC........C.....C.....C....C....C....C...C..C...W...C..C..CCCC..W..CCCC.....CCWW*WWCC.....CCCC..W..CCCC..C..C...W...C..C...C....C....C....C.....C.....C........CCC............C.C.C.............C........................",
+      "......YYY............yYYYy............RRR...........RRRRRRR........RRWRRRRRr......RRWRRRRRRRr.....RRRRRRRRRRr....YZYYYZYYYZYYy...RRRRRRRRRRRRr...WRWRWRWRWRWRr...RRRRRRRRRRRRr....RRRRRRRRRRr.....rRRRRRRRRrr......rrRRRRRrr.........rrrrr......................",
+      "......w...w..........w...w............w...w..........w...w........................WWWWWWWWWW......WbbbBbbbbW......UUUUUUUUUURR....UWUUUUUUUU..R...UUUUWWUUUU..R...UUUWWWWUUU..R...UUUUWWUUUURR....UUUUUUUUUU.......UUUUUUUU......wwwwwwwwwwwww..................",
+      ".......R...............R...............h..............RhR...........RR.h.RR.........RRRhRRR..........RRRRR..........GG.h.GG........GlGGhGGlG......GlGG.h.GGlG.....GGh..h..hGG....GGh..WhW..hGG...Gh..W*hWW..hG.......WWWW.............WW........................",
+      "..B.B.....B.B.....BBB.....BBB......B.......B.......BB.....BB........BB...BB...........TTT............TTTTT..........TTkTkTT.........TTTTTTT..........TTTTT...........TTTTT............TTT.............TRT............RRRRR............RRR.......................",
+      ".....................RRRR...........RRRRRR..........RRWRRR..........RRRRRR.RR.......RWRWRRRRR.......RRRRRRRRR.......RRRRRRRRR.......RRWRWRRR........RRRRRRRR........RRRRRRRr.........RRRRRRr.........WWWWWWW.........WwWwWwW.........WWWWWWW....................",
+      "...........WW.............WWWW............WWWW..........RRRWW..........RRRr...........RRRRr..........RRRRRr.........RRRRRRr.........RRRRRRRr.......RRRRRRRRr.......RRRRRRRRRr.....RRRRRRRRRRr....WWWWWWWWWWWWWW..WwWWWwWWWwWWWW..WWWWWWWWWWWWWW.................",
+      "......YYYY...........Y....Y...........YYYY............SSSS........C...SSSS...C...CC...YSSY...CC..CCC.YYYYYY.CCC..CCCCWWWWWWCCCC...CCCWWWWWWCCC.....CWWWWWWWWC.......WWWWWWWW.......WWWWWWWWWW......WWWWWWWWWW.....WWWWWWWWWWWW....wwwwwwwwwwww..................",
+      "........RRW...........RRRRWW.........RRRRRR.........RRRRRRRR.......WWWWWWWWWW......SSSSSSSSSS......SSkSSSSkSS.....WSSSSPPSSSSW....WWWWSSSSWWWW....WWWWWWWWWWWW....WWWWWRRWWWWW.....WWWWWWWWWW......WWWWWWWWWW.......WWWWWWWW..........WWWW......................",
+      "...WWWWWWWW........WwWWwWWW........WWWWWWWW.........RRRRRR..........RRRRRR..........RGRRGR..........RRRRRR..........RRRRRR..........RGRRGR..........RRRRRRRR.......RRRRRRRRRR.....RRRRRRRRRRRW....RRRRRRRRRRWW....WRRRRRRRrWW......WWrrrrrrr....................",
+      "......................uuuu...........uuuuuu.........uuWuuWuu........uuuOOuuu........uuWWWWuu.......RRRRRRRRRR......uuRRWWWuuu.....uuuWWWWWWuuu....uu.WWWWWW.uu....u..WWWWWW..u......uWWWWWWu........uWWWWWWu.........uWWWWu.........OOO..OOO....................",
+      "....................................................RRRR............RYYR............RRRR.........R..RRRRRRRRRR...RR.RRRRRRRRRR....RRRRRRRRRRRR....RRRRRRRRRRR......rrrrrrrrrr.......Y.....Y......Y..Y.....Y......YYYYYYYYYYYYYY...yyyyyyyyyyyy..................",
+      ".......yy.............y..y.............yy............RRRRRR.........RRRRRRRR.........yYYYYy..........yYYYYy..........yYFFYy..........yYFFYy..........yYWWYy..........yYWWYy..........yYYYYy.........RRRRRRRR.........RRRRRR.....................................",
+      ".......WW.............WWWW...........WWWWWW.........WWPWWGWW.......WWWWWWWWWW.....WWGWWWPWWWWW...WWWWWWWWWWWWWW...TTTTTTTTTTTT....TYYTTTTTTYYT....TYYTTTTTTYYT....TTTTTRRTTTTT....TWTWTRRTWTWT....TTTTTRRTTTTT....TTTTTRRTTTTT....WWWWWWWWWWWW..................",
+      "......uuuu...........uuuuuu..........uuYYuu..........uuuuuu..........RRRRRR..........SkSSkS..........SSSSSS..........WkkkkW..........WWWWWW........RRRYRRYRRR......SRRYRRYRRS.......RRRRRRRR........kkkYYkkk.........uuu.uu..........uuu.uu.........kkkk.kkk....",
+      ".......Z..............ZYZ..............G..............GGG............GLGGL..........GGGGGGG..........GGLGG..........GLGGGGLG.......GGGGGLGGGG.......GGGGGGGG.......GLGGLGGGLG.....GGGGGGGGGGGG...GGLGGGGLGGGGLG........BB.............BBBB......................"
+    ]
+    if store.get("lang") == "English"
+      self.nm = ["STAR", "CANDLE", "SNOWMAN", "GINGERBREAD MAN", "BELL", "ST NICHOLAS", "CANDY CANE",
+                 "PRESENT", "SNOWFLAKE", "BAUBLE", "HOT COCOA", "MISTLETOE", "REINDEER", "MITTEN",
+                 "SANTA HAT", "ANGEL", "SANTA CLAUS", "STOCKING", "PENGUIN", "SLEIGH",
+                 "LANTERN", "GINGERBREAD HOUSE", "NUTCRACKER", "CHRISTMAS TREE"]
+      self.tx = ["DAY", "DAYS", "DEC", "PRESENTS IN ", "MERRY CHRISTMAS", "MERRY", "XMAS", "TO "]
+    else
+      self.nm = ["STERN", "KERZE", "SCHNEEMANN", "LEBKUCHEN", "GLOCKE", "NIKOLAUS", "ZUCKERSTANGE",
+                 "GESCHENK", "SCHNEEFLOCKE", "KUGEL", "KAKAO", "MISTELZWEIG", "RENTIER", "HANDSCHUH",
+                 "ZIPFELMÜTZE", "ENGEL", "WEIHNACHTSMANN", "STRUMPF", "PINGUIN", "SCHLITTEN",
+                 "LATERNE", "LEBKUCHENHAUS", "NUSSKNACKER", "TANNENBAUM"]
+      self.tx = ["TAG", "TAGE", "DEZ", "BESCHERUNG IN ", "FROHE WEIHNACHTEN", "FROHES", "FEST", "BIS "]
+    end
+
+    # Fixed pseudo random table: snow, sparks and fireworks never flicker chaotically
+    var s = 4711
+    self.rn = []
+    for i : 0 .. 127
+      s = (s * 75 + 74) % 65537
+      self.rn.push(s / 65537.0)
+    end
+    self.cs = []                                 # 12 spark directions
+    for k : 0 .. 11
+      self.cs.push(math.cos(k * 0.5236 + 0.2))
+      self.cs.push(math.sin(k * 0.5236 + 0.2))
+    end
+    # Wreath rows 11-15 (columns 0-31): needles in three greens, red berries, gold balls (1 = twinkle)
+    var lo = [2, 1, 0, 1, 3]
+    self.wr = []
+    for r : 0 .. 4
+      for x : 0 .. 31
+        var c = 0
+        if x >= lo[r] && x <= 31 - lo[r]
+          var v = self.rn[(r * 32 + x * 7) % 128]
+          c = v < 0.35 ? 0x0A5222 : (v < 0.75 ? 0x18A040 : 0x4CB040)
+          if r >= 1 && r <= 3 && (x * 7 + r * 3) % 11 == 0 c = 0xE0182A end
+          if r == 2 && (x + 4) % 9 == 0 c = 1 end
+        end
+        self.wr.push(c)
+      end
+    end
+    self.bg = []                                 # night blue, fading to black at the bottom
+    for y : 0 .. 15 self.bg.push(rgb(0, int(4 * (15 - y) / 15), int(2 + 14 * (15 - y) / 15))) end
+
+    # Settings
+    self.dcol = store.get("dcol")
+    self.lc = []                                 # door leaf: lighter at the top
+    for y : 0 .. 15
+      self.lc.push(self.mix(self.mix(self.dcol, 0xFFFFFF, 0.16), self.col(self.dcol, 0.55), y / 15.0))
+    end
+    self.ab = store.get("ab")
+    self.silv = store.get("silv")
+    self.snow = store.get("snow")
+    self.snd = store.get("snd")
+    self.lied = store.get("lied")
+    self.bz = -1
+    var b = re.search("(\\d+):(\\d+)", str(store.get("besch")))
+    if b != nil self.bz = int(b[1]) * 3600 + int(b[2]) * 60 end
+    self.fk = nil
+    var tm = re.search("(\\d+)-(\\d+)( +(\\d+):(\\d+))?", str(store.get("test")))
+    if tm != nil
+      self.fk = [int(tm[1]), int(tm[2]), tm[4] == nil ? -1 : int(tm[4]), tm[5] == nil ? 0 : int(tm[5])]
+    end
+    self.f0 = nil
+    self.fdn = 0
+    self.fs = -1
+
+    var o = store.get("op")
+    self.op = type(o) == "int" ? o : -1          # day number of the last opened door
+    self.dn = -1
+    self.sec = 0.0
+    self.y = 0
+    self.m = 0
+    self.d = 0
+    self.ls = -1
+    self.lsm = 0
+    self.lb = -1
+    self.mode = 0
+    self.lit = 0
+    self.vd = 1
+    self.mo = nil
+    self.g1 = []
+    self.s1 = ""
+    self.s2 = ""
+    self.w1 = 0
+    self.w2 = 0
+    self.w3 = 0
+    self.w4 = 0
+    self.vis = false
+    self.t0 = 0
+    self.to = 0
+    self.tk = -9999
+    self.tv = -9999
+    self.bt = -9999
+    self.cue = 0
+    self.cn = 1
+    self.fj = -1
+    self.sh = false
+    self.dg = -1
+    self.one = [1]
+
+    # Sounds: 0 bell, 1 door opens, 2 knock, 3 knob tick, 4 countdown beep, 5 midnight, 6 rocket burst
+    self.sx = [
+      "bpm 120\necho time=3 feedback=40 damp=5000\n"
+      "inst b wave=sine attack=0 decay=1400 sustain=0 release=600 echo=45 volume=90\n"
+      "inst j wave=noise filter=hp cutoff=8000 attack=0 decay=60 sustain=0 volume=40\n"
+      "b: e6:2 b6:6\n"
+      "j: %xgxgx...",
+      "bpm 150\necho time=3 feedback=35 damp=6000\n"
+      "inst w wave=noise filter=bp cutoff=2500 resonance=20 filterenv=6000/400 attack=150 decay=400 sustain=0 release=200 volume=45\n"
+      "inst g wave=sine attack=0 decay=900 sustain=0 release=500 echo=45 volume=85\n"
+      "inst s wave=pulse duty=25 attack=0 decay=300 sustain=0 echo=40 volume=30\n"
+      "w: c4:8\n"
+      "g: r:2 g5:1 c6 e6 g6 c7:10\n"
+      "s: r:6 e7:1 g7 c8:8",
+      "bpm 160\n"
+      "inst k wave=sine note=g2 pitch=12/30 noise=40/15 attack=0 decay=120 sustain=0 volume=170\n"
+      "k: %x.x.",
+      "inst t wave=sine attack=0 decay=45 sustain=0 volume=80\nt: a6:1",
+      "inst p wave=pulse duty=50 attack=0 decay=160 sustain=0 volume=70\np: a5:2",
+      "bpm 120\necho time=2 feedback=30 damp=5000\n"
+      "inst m wave=sine pitch=19/140 noise=55/120 attack=0 decay=1400 sustain=0 release=800 drive=30 volume=170\n"
+      "inst c wave=noise filter=hp cutoff=4000 attack=0 decay=40 sustain=0 volume=70\n"
+      "inst f wave=pulse duty=25 attack=5 decay=600 sustain=40 release=400 echo=30 volume=45\n"
+      "m: c2:16\n"
+      "c: %..x.xx.x..x.x.x\n"
+      "f: r:4 [c5 e g]:2 [c5 e g]:2 [d5 f a]:2 [e5 g c6]:6",
+      "inst m wave=sine pitch=19/120 noise=60/90 attack=0 decay=700 sustain=0 drive=25 volume=110\n"
+      "inst c wave=noise filter=hp cutoff=5000 attack=0 decay=35 sustain=0 volume=50\n"
+      "m: c2:4\n"
+      "c: %..x.x.x"]
+
+    # Christmas songs as a music box with a soft bass; door n plays song (n-1) % 7, the 24th the long one
+    var mb = "inst mb wave=sine attack=0 decay=650 sustain=0 release=400 echo=35 volume=130\n"
+             "inst bs wave=tri attack=2 decay=500 sustain=30 release=300 volume=55\n"
+             "echo time=3 feedback=30 damp=5000\n"
+    self.songs = [
+      "bpm 190\n" + mb +                                            # Jingle Bells
+      "mb: e5:4 e5 e5:8 e5:4 e5 e5:8 e5:4 g5 c5:6 d5:2 e5:16 f5:4 f5 f5:6 f5:2 f5:4 e5 e5 e5:2 e5:2 e5:4 d5 d5 e5 d5:8 g5:8\n"
+      "bs: c3:16 c3:16 c3:16 c3:16 f2:16 c3:16 g2:16 g2:16",
+      "bpm 125\n" + mb +                                            # Stille Nacht
+      "mb: g4:6 a4:2 g4:4 e4:12 g4:6 a4:2 g4:4 e4:12 d5:8 d5:4 b4:12 c5:8 c5:4 g4:12\n"
+      "bs: c3:24 c3:24 g2:24 c3:24",
+      "bpm 150\n" + mb +                                            # Morgen kommt der Weihnachtsmann
+      "mb: c5:4 c5 g5 g5 a5 a5 g5:8 f5:4 f5 e5 e5 d5 d5 c5:8\n"
+      "bs: c3:16 f2:8 c3:8 f2:8 c3:8 g2:8 c3:8",
+      "bpm 170\n" + mb +                                            # We Wish You a Merry Christmas
+      "mb: d5:4 g5:4 g5:2 a5:2 g5:2 f#5:2 e5:4 e5:4 e5:4 a5:4 a5:2 b5:2 a5:2 g5:2 f#5:4 d5:4 d5:4 b5:4 b5:2 c6:2 b5:2 a5:2 g5:4 e5:4 d5:2 d5:2 e5:4 a5:4 f#5:4 g5:8\n"
+      "bs: r:4 g2:12 c3:12 a2:12 d3:12 b2:12 c3:12 d3:12 g2:8",
+      "bpm 150\n" + mb +                                            # Deck the Halls
+      "mb: g5:6 f5:2 e5:4 d5:4 c5:4 d5:4 e5:4 c5:4 d5:2 e5:2 f5:2 d5:2 e5:6 d5:2 c5:4 b4:4 c5:8\n"
+      "bs: c3:16 c3:16 g2:16 c3:8",
+      "bpm 120\n" + mb +                                            # Joy to the World
+      "mb: c6:8 b5:6 a5:2 g5:12 f5:4 e5:8 d5:8 c5:12 g5:4 a5:12 a5:4 b5:12 b5:4 c6:12\n"
+      "bs: c3:16 g2:16 c3:8 g2:8 c3:16 f2:16 g2:16 c3:12",
+      "bpm 110\n" + mb +                                            # O Tannenbaum
+      "mb: g4:4 c5:3 c5:1 c5:6 d5:2 e5:3 e5:1 e5:6 e5:2 d5:2 e5:2 f5:4 b4:4 d5:4 c5:8\n"
+      "bs: r:4 c3:12 c3:12 g2:12 c3:8",
+      "bpm 130\n" + mb +                                            # Stille Nacht, long, for the 24th
+      "mb: g4:6 a4:2 g4:4 e4:12 g4:6 a4:2 g4:4 e4:12 d5:8 d5:4 b4:12 c5:8 c5:4 g4:12 "
+      "a4:8 a4:4 c5:6 b4:2 a4:4 g4:6 a4:2 g4:4 e4:12 a4:8 a4:4 c5:6 b4:2 a4:4 g4:6 a4:2 g4:4 e4:12 "
+      "d5:8 d5:4 f5:6 d5:2 b4:4 c5:12 e5:12 c5:6 g4:2 e4:4 g4:6 f4:2 d4:4 c4:24\n"
+      "bs: c3:24 c3:24 g2:24 c3:24 f2:24 c3:24 f2:24 c3:24 g2:24 c3:24 c3:12 g2:12 c3:24"]
+  end
+
+  def setup()
+    timer.every(50, / -> self.tick())
+  end
+
+  # ---------- date and time ----------
+
+  def dfc(y, m, d)                               # days since 1970-01-01
+    if m <= 2 y -= 1 end
+    var era = y / 400
+    var yoe = y - era * 400
+    var doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1
+    return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468
+  end
+
+  # Current day number and seconds of the day (real or test date); a new day rebuilds the state
+  def clk()
+    if year() < 0 return end
+    var s = second()
+    var now = now_ms()
+    if s != self.ls
+      self.ls = s
+      self.lsm = now
+    end
+    var fr = (now - self.lsm) / 1000.0
+    if fr > 0.999 fr = 0.999 end
+    var dn = self.dfc(year(), month(), day())
+    var sc = hour() * 3600 + minute() * 60 + s + fr
+    if self.fk != nil
+      if self.f0 == nil
+        var fy = year()
+        if self.fk[0] <= 2 && month() >= 6 fy += 1 end
+        if self.fk[0] >= 10 && month() <= 2 fy -= 1 end
+        self.fdn = self.dfc(fy, self.fk[0], self.fk[1])
+        self.fs = self.fk[2] >= 0 ? self.fk[2] * 3600 + self.fk[3] * 60 : -1
+        self.f0 = now
+      end
+      dn = self.fdn
+      if self.fs >= 0
+        sc = self.fs + (now - self.f0) / 1000.0
+        while sc >= 86400
+          sc -= 86400
+          dn += 1
+        end
+      end
+    end
+    self.sec = sc
+    if dn == self.dn return end
+
+    # New day: date from the day number, Advent candles, what the app shows today
+    var old = self.mode
+    self.dn = dn
+    var z = dn + 719468
+    var era = z / 146097
+    var doe = z - era * 146097
+    var yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    var doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    var mp = (5 * doy + 2) / 153
+    self.d = doy - (153 * mp + 2) / 5 + 1
+    self.m = mp < 10 ? mp + 3 : mp - 9
+    self.y = yoe + era * 400 + (self.m <= 2 ? 1 : 0)
+    var a4 = self.dfc(self.y, 12, 24)
+    a4 -= (a4 + 4) % 7                           # 4th Advent: the last Sunday up to the 24th
+    self.lit = 0
+    for k : 0 .. 3
+      if a4 - 7 * k <= dn self.lit += 1 end
+    end
+    var m = self.m
+    var d = self.d
+    var md = 0
+    var dd = self.dfc(self.y, 12, 1) - dn        # days until the 1st door
+    if dd > 0 && dd <= self.ab md = 1
+    elif m == 12 && d <= 24 md = 2
+    elif m == 12 && d <= 26 md = 3
+    elif m == 12 && self.silv md = 4
+    elif m == 1 && d == 1 && self.silv md = 5
+    end
+    self.mode = md
+    self.vd = d
+    self.to = 0
+    self.sh = false
+    if md == 2 self.load(d) end
+    if md == 3 self.load(24) end
+    if md == 5 && old == 4                       # midnight: flash and bang
+      self.bt = now_ms()
+      if self.vis self.sfx(self.sx[5], true) end
+    end
+    self.info()
+  end
+
+  # Digits of the big number, the small word next to it and the line below - once a second
+  def info()
+    var md = self.mode
+    var g = nil
+    self.s1 = ""
+    self.s2 = ""
+    if md == 1
+      var n = self.dfc(self.y, 12, 1) - self.dn
+      g = str(n)
+      self.s2 = self.tx[n == 1 ? 0 : 1]
+    elif md == 2
+      g = str(self.vd)
+      self.s1 = self.tx[2]
+      self.s2 = self.nm[self.vd - 1]
+      if self.vd == 24
+        var r = self.bz - self.sec
+        if self.bz >= 0 && r > 0
+          var mm = int((r + 59) / 60)
+          self.s2 = self.tx[3] + (mm >= 60 ? string.format("%d:%02d H", mm / 60, mm % 60) : str(mm) + " MIN")
+        else
+          self.s2 = self.tx[4]
+        end
+      end
+    elif md == 3
+      self.s1 = self.tx[5]
+      self.s2 = self.tx[6]
+    elif md == 4
+      var r = 86400 - self.sec
+      if self.d < 31
+        g = str(32 - self.d)
+        self.s1 = self.tx[1]
+      elif r > 60
+        var mm = int((r + 59) / 60)
+        g = string.format("%d:%02d", mm / 60, mm % 60)
+      else
+        g = str(int(r + 0.999))
+      end
+      self.s2 = self.tx[7] + str(self.y + 1)
+    elif md == 5
+      g = str(self.y)
+    end
+    self.g1 = []
+    self.w1 = 0
+    if g != nil
+      for i : 0 .. size(g) - 1
+        var v = g[i] == ":" ? 10 : int(g[i])
+        self.g1.push(v)
+        self.w1 += v == 1 ? 5 : (v == 10 ? 4 : 7)
+      end
+    end
+    self.w2 = self.s1 == "" ? self.w1 - 1 : self.w1 + text_ink_width(self.s1)
+    self.w3 = text_ink_width(self.s2)
+    self.w4 = text_ink_width(self.s1)
+  end
+
+  # Motif of door k as palette indices, decoded once
+  def load(k)
+    var s = self.mot[k - 1]
+    var l = []
+    for i : 0 .. 255
+      var p = string.find(self.keys, s[i])
+      l.push(p < 0 ? 0 : p)
+    end
+    self.mo = l
+  end
+
+  # ---------- sound and events (20x per second, also while hidden) ----------
+
+  def sfx(s, eff)
+    if !self.snd return end
+    try
+      if eff sound.effect({'song': s}) else sound.play({'song': s}) end
+    except .. as e, msg
+      log("Adventskalender sound: " + str(msg))
+    end
+  end
+
+  def tick()
+    self.clk()
+    if self.dn < 0 || self.mode == 0 return end
+    var s = int(self.sec)
+    if s != self.lb
+      self.lb = s
+      self.info()
+      if self.mode == 4 && self.d == 31
+        if s >= 86385 && !self.sh && !self.vis     # bring the countdown on screen for midnight
+          self.sh = true
+          rotation.show()
+        end
+        if s >= 86390 && self.vis self.sfx(self.sx[4], true) end
+      end
+    end
+    if !self.vis return end
+    var now = now_ms()
+    if self.cue > 0 && now >= self.cue
+      self.cue = 0
+      if self.lied self.sfx(self.songs[self.cn == 24 ? 7 : (self.cn - 1) % 7], false) end
+    end
+    if self.mode == 5                              # a bang for each rocket, during the party only
+      var e = (now - self.t0) / 1000.0 - 0.35
+      var j = e < 0 ? -1 : int(e / 0.5)
+      if j != self.fj
+        self.fj = j
+        if j >= 0 && (now - self.t0 < 6000 || self.sec < 600) self.sfx(self.sx[6], true) end
+      end
+    end
+  end
+
+  def open()
+    var now = now_ms()
+    if self.op != self.dn
+      self.op = self.dn
+      if self.fk == nil store.set("op", self.dn) end   # a door opened on a test date is not kept
+    end
+    self.to = now
+    self.tv = -9999
+    self.sfx(self.sx[1], true)
+    self.cn = self.vd
+    self.cue = now + 1100
+  end
+
+  def on_button(btn)
+    if btn != "select" return nil end
+    if self.mode == 2
+      self.open()
+      return true
+    elif self.mode == 1
+      self.tk = now_ms()
+      self.sfx(self.sx[2], true)
+      return true
+    end
+    return nil
+  end
+
+  def on_knob(ev)
+    if ev == "press" return self.on_button("select") == true end
+    if self.mode == 2 && self.op == self.dn && (ev == "left" || ev == "right")
+      var v = clamp(self.vd + (ev == "right" ? 1 : -1), 1, self.d)
+      if v != self.vd
+        self.vd = v
+        self.load(v)
+        self.info()
+        self.to = 0
+        self.tv = now_ms()
+        self.sfx(self.sx[3], true)
+      end
+      return true
+    end
+    return false
+  end
+
+  def on_show()
+    self.vis = true
+    self.t0 = now_ms()
+    self.fj = -1
+    if self.mode == 2
+      if self.vd != self.d
+        self.vd = self.d
+        self.load(self.d)
+        self.info()
+      end
+      if self.op != self.dn && self.dg != self.dn  # the first time today: a little bell
+        self.dg = self.dn
+        self.sfx(self.sx[0], true)
+      end
+    end
+  end
+
+  def on_hide()
+    self.vis = false
+    self.cue = 0
+    self.to = 0
+    sound.stop()
+  end
+
+  def should_show()
+    return self.mode > 0
+  end
+
+  def duration()
+    if self.mode == 4 && self.d == 31 && self.sec >= 86340 return int((86490 - self.sec) * 1000) end
+    if self.mode == 5 && self.sec < 300 return 120000 end
+    return 0
+  end
+
+  # ---------- drawing ----------
+
+  def col(c, f)
+    if f <= 0 return 0 end
+    if f >= 1 return c end
+    return (int(((c >> 16) & 255) * f) << 16) | (int(((c >> 8) & 255) * f) << 8) | int((c & 255) * f)
+  end
+
+  def mix(a, b, f)
+    if f <= 0 return a end
+    if f >= 1 return b end
+    return (int(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * f) << 16) |
+           (int(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * f) << 8) |
+           int((a & 255) + ((b & 255) - (a & 255)) * f)
+  end
+
+  def ez(t)
+    if t <= 0 return 0.0 end
+    if t >= 1 return 1.0 end
+    return t * t * (3 - 2 * t)
+  end
+
+  # Block digits at (x, y), rows y..y+9: gold gradient (or colour tc), shine band at x+y = sh, fade f
+  def dig(g, x, y, f, sh, tc)
+    for v : g
+      for r : 0 .. 4
+        for k : 0 .. 2
+          var on = false
+          var px = x + k * 2
+          var py = y + r * 2
+          if v == 10
+            on = k == 0 && (r == 1 || r == 3)
+          elif v == 1
+            on = (k == 1 && r == 1) || k == 2
+            if k == 1 px = x end
+            if k == 2 px = x + 2 end
+          else
+            on = (self.bm[v] >> (14 - r * 3 - k)) & 1
+          end
+          if on
+            var c = tc != nil ? self.col(tc, 1.0 - r * 0.09) : self.gd[r]
+            var q = px + py - sh
+            if q > -3 && q < 3 c = self.mix(c, 0xFFFFFF, 0.6 * (1 - (q < 0 ? -q : q) / 3.0)) end
+            rect_fill(px, py, 2, 2, self.col(c, f))
+          end
+        end
+      end
+      x += v == 1 ? 5 : (v == 10 ? 4 : 7)
+    end
+  end
+
+  # Closed door at x (frame x and x+17, leaf x+1..x+16): rattles now and then and when knocked
+  def door(x, g, w, t, now)
+    var u = t % 3.5
+    var dx = 0.0
+    if u < 0.6 dx = math.sin(u * 25) * 1.4 * (1 - u / 0.6) end
+    var k = (now - self.tk) / 1000.0
+    if k < 0.5 dx = math.sin(k * 40) * 2.2 * (1 - k / 0.5) end
+    var o = int(dx + (dx >= 0 ? 0.5 : -0.5))
+    var xs = x + 1 + (o > 0 ? o : 0)
+    var ww = 16 - (o < 0 ? -o : o)
+    for y : 0 .. 15 rect_fill(xs, y, ww, 1, self.lc[y]) end
+    rect(x + 1 + o, 0, 16, 16, self.col(self.dcol, 0.4))
+    rect_fill(x, 0, 1, 16, 0xB07A18)
+    rect_fill(x + 17, 0, 1, 16, 0x7A5010)
+    pixel(x, 0, 0xFFE070)
+    for i : 0 .. 3                               # twinkling gold studs in the corners
+      var tw = 0.5 + 0.5 * math.sin(t * 2.6 + i * 1.9)
+      pixel(x + 3 + o + (i % 2) * 11, i < 2 ? 1 : 14, self.mix(0xA86E10, 0xFFF4B0, tw * tw))
+    end
+    var sh = (t % 3.0) / 0.9 * 34 - 4
+    self.dig(g, x + 1 + o + (17 - w) / 2, 3, 1.0, x + sh, nil)
+  end
+
+  # Motif at (x0, y0) with fade f; flames, sparkles, lights and gold shimmer move, a shine sweeps across
+  def motif(x0, y0, f, t)
+    if self.mo == nil || f <= 0 return end
+    var sw = (t % 4.5) / 1.1 * 40 - 8
+    var i = 0
+    for y : 0 .. 15
+      for x : 0 .. 15
+        var p = self.mo[i]
+        if p > 0
+          var c = self.pc[p]
+          if p == 22
+            c = self.mix(0xFF5010, 0xFFE070, 0.5 + 0.5 * math.sin(t * 13 + i) * math.sin(t * 7.7 + i * 0.3))
+          elif p == 23
+            var tw = 0.5 + 0.5 * math.sin(t * 3 + i * 1.7)
+            c = self.col(0xFFFFFF, 0.15 + 0.85 * tw * tw)
+          elif p == 24
+            c = hsv((int(t * 60) + i * 47) % 360, 85, 100)
+          elif p == 25
+            var tw = 0.5 + 0.5 * math.sin(t * 4 + i * 2.3)
+            c = self.mix(0xFFC830, 0xFFFFFF, tw * tw * 0.8)
+          end
+          var q = x + y - sw
+          if q > -2 && q < 2 c = self.mix(c, 0xFFFFFF, 0.45 * (1 - (q < 0 ? -q : q) / 2.0)) end
+          pixel(x0 + x, y0 + y, self.col(c, f))
+        end
+        i += 1
+      end
+    end
+  end
+
+  # Advent wreath in columns 0-31: four candles, as many lit as Advent Sundays have passed
+  def wreath(f, t)
+    for k : 0 .. 3
+      var cx = 3 + k * 7
+      var lit = k < self.lit
+      var top = 5 + (lit ? self.lit - 1 - k : 0)  # the first candle has burnt down furthest
+      rect_fill(cx, top, 1, 13 - top, self.col(0xF05868, f))
+      rect_fill(cx + 1, top, 1, 13 - top, self.col(0xC8182A, f))
+      rect_fill(cx + 2, top, 1, 13 - top, self.col(0x7A0C18, f))
+      pixel(cx + 1, top - 1, self.col(0x403020, f))
+      if lit
+        var fl = 0.5 + 0.5 * math.sin(t * 11 + k * 2.1) * math.sin(t * 6.3 + k)
+        pixel(cx + 1, top - 2, self.col(self.mix(0xFF6010, 0xFFD040, fl), f))
+        pixel(cx + 1, top - 3, self.col(0xFFF0B0, f * (0.35 + 0.65 * fl)))
+        pixel(cx, top - 2, self.col(0xFF6010, f * 0.3 * fl))
+        pixel(cx + 2, top - 2, self.col(0xFF6010, f * 0.3 * (1 - fl)))
+        if fl > 0.7 pixel(cx + 1, top - 4, self.col(0xFF9020, f * 0.4)) end
+      end
+    end
+    var i = 0
+    for r : 0 .. 4
+      for x : 0 .. 31
+        var c = self.wr[i]
+        if c == 1
+          var tw = 0.5 + 0.5 * math.sin(t * 3.1 + x)
+          c = self.mix(0xC08818, 0xFFF4B0, tw * tw)
+        end
+        if c pixel(x, 11 + r, self.col(c, f)) end
+        i += 1
+      end
+    end
+  end
+
+  # Fireworks in columns x0..x0+w-1: a new rocket every P seconds, sparks with gravity and crackle
+  def fw(x0, w, t, big)
+    var P = big ? 0.5 : 0.9
+    var j1 = int(t / P)
+    for j : j1 - 3 .. j1
+      if j < 0 continue end
+      var a = t - j * P
+      var cx = x0 + 3 + self.rn[(j * 3) % 128] * (w - 6)
+      var cy = 2 + self.rn[(j * 3 + 1) % 128] * (big ? 6 : 5)
+      if a < 0.35
+        var yy = int(16 - (16 - cy) * a / 0.35)
+        pixel(int(cx), yy, 0xFFE0A0)
+        pixel(int(cx), yy + 1, 0x704010)
+        continue
+      end
+      var e = a - 0.35
+      if e > 1.3 continue end
+      var R = (1 - math.exp(-e * 5)) * (big ? 7.0 : 5.0)
+      var b = big ? (1 - e / 1.3) * (1 - e / 1.3) : 1 - e / 1.3
+      var c = hsv(int(self.rn[(j * 3 + 2) % 128] * 360), 70, 100)
+      if e < 0.08 circle_fill(int(cx), int(cy), 1, 0xFFFFFF) end
+      for k : 0 .. 11
+        var tw = (k + j) % 3 == 0 ? 0.55 + 0.45 * math.sin(t * 30 + k) : 1.0
+        var g = e * e * 4
+        var px = int(cx + self.cs[k * 2] * R + 0.5)
+        var py = int(cy + self.cs[k * 2 + 1] * R * 0.85 + g + 0.5)
+        if px >= x0 && px < x0 + w pixel(px, py, self.col(c, b * tw)) end
+        px = int(cx + self.cs[k * 2] * R * 0.65 + 0.5)
+        py = int(cy + self.cs[k * 2 + 1] * R * 0.55 + g + 0.5)
+        if px >= x0 && px < x0 + w pixel(px, py, self.col(c, b * 0.3)) end
+      end
+    end
+  end
+
+  def draw()
+    clear()
+    var md = self.mode
+    if md == 0 return end
+    var now = now_ms()
+    var t = (now - self.t0) / 1000.0
+    if md != 5
+      for y : 0 .. 15 rect_fill(0, y, 52, 1, self.bg[y]) end
+    end
+    if self.snow && md != 5
+      for i : 0 .. 13
+        var yy = (t * (1.2 + self.rn[i] * 2.0) + self.rn[i + 20] * 20) % 20.0 - 2
+        var xx = self.rn[i + 40] * 52 + math.sin(t * 0.7 + i) * 1.2
+        pixel(int(xx), int(yy), self.col(0xA0B0C8, 0.3 + 0.35 * self.rn[i + 60]))
+      end
+    end
+    var sh = (t % 4.0) / 0.8 * 34 - 6              # shine sweep over the gold digits
+
+    if md == 1                                     # countdown to the first door
+      self.wreath(1.0, t)                          # Adventskranz, Kerzen je bereits verstrichenem Advent
+      var x = 32 + (20 - self.w1 + 1) / 2
+      self.dig(self.g1, x, 0, 1.0, x + sh, nil)
+      text(32 + (20 - self.w3) / 2, 16, self.s2, 0xE8D8B0)
+
+    elif md == 2
+      if self.op != self.dn                        # today's door is still closed
+        self.wreath(1.0, t)
+        self.door(34, self.g1, self.w1 - 1, t, now)
+        return
+      end
+      var tp = self.to > 0 ? (now - self.to) / 1000.0 : 9.0
+      var fb = self.ez((now - self.tv) / 350.0)    # crossfade when turning the knob
+      var fr = 1 - self.ez((tp - 0.2) / 0.6)
+      if fr > 0 self.wreath(fr, t) end
+      var fi = self.ez((tp - 0.6) / 0.8) * fb
+      if fi > 0
+        var x = (32 - self.w2) / 2
+        self.dig(self.g1, x, 0, fi, x + sh, nil)
+        text(x + self.w1, 10, self.s1, self.col(0xE0C890, fi))
+        scroll_text(0, 16, 32, self.s2, self.col(0xF0E8E0, fi))
+      end
+      if tp < 1.0                                  # light from behind the door
+        var g = 1 - tp
+        for y : 0 .. 15
+          for x : 35 .. 50
+            var dx = x - 42.5
+            var dy = (y - 7.5) * 1.3
+            var v = (1 - math.sqrt(dx * dx + dy * dy) / 11.0) * g
+            if v > 0 pixel(x, y, self.col(0xFFE8A0, v)) end
+          end
+        end
+      end
+      self.motif(35, 0, self.ez((tp - 0.15) / 0.65) * fb, t)
+      rect_fill(34, 0, 1, 16, 0xB07A18)
+      rect_fill(51, 0, 1, 16, 0x7A5010)
+      # door leaf swings open on its left hinge, with a little perspective
+      var a = self.ez(tp / 0.9) * 1.76
+      var ca = math.cos(a)
+      var sa = math.sin(a)
+      var w = int((ca < 0 ? -ca : ca) * 16 + 0.5)
+      for j : 0 .. w - 1
+        var ins = int(sa * 2.5 * (j + 1) / w)
+        var x = ca >= 0 ? 35 + j : 34 - j
+        var c = ca >= 0 ? self.col(self.lc[8], 0.55 + 0.45 * ca) : self.col(self.dcol, 0.32 + (j == w - 1 ? 0.2 : 0))
+        rect_fill(x, ins, 1, 16 - 2 * ins, c)
+      end
+      if tp < 1.6                                  # sparks fly out of the door
+        var b = 1 - tp / 1.6
+        for k : 0 .. 15
+          var px = int(43 - (8 + self.rn[k] * 30) * tp)
+          var py = int(8 + (self.rn[k + 16] - 0.6) * 24 * tp + 14 * tp * tp)
+          var tw = 0.5 + 0.5 * math.sin(t * 25 + k)
+          pixel(px, py, self.col(k % 3 == 0 ? 0xFFFFFF : 0xFFD040, b * (0.4 + 0.6 * tw)))
+        end
+      end
+
+    elif md == 3                                   # Christmas days
+      self.motif(1, 0, 1.0, t)
+      ramp_text(18 + (34 - self.w4) / 2, 7, self.s1, self.gp, 24, 0.5)
+      ramp_text(18 + (34 - self.w3) / 2, 14, self.s2, self.gp, 24, 0.5)
+      for i : 0 .. 4
+        var tw = 0.5 + 0.5 * math.sin(t * 2.2 + i * 2.7)
+        pixel(19 + int(self.rn[i + 70] * 32), int(self.rn[i + 80] * 16), self.col(0xFFF4B0, tw * tw * tw))
+      end
+
+    elif md == 4                                   # New Year's Eve
+      if self.d == 31 && self.sec >= 86340         # last minute: big seconds that beat
+        var fr = self.sec - int(self.sec)
+        var k = math.exp(-fr * 5)
+        var r = (86400 - self.sec) / 60.0
+        clear(self.col(0x300808, k * (1 - r)))
+        self.dig(self.g1, (52 - self.w1 + 1) / 2, 3, 0.55 + 0.45 * k, -99, self.mix(0xFF2010, 0xFFD040, r))
+        return
+      end
+      self.fw(0, 16, t, false)
+      var x = 18 + (34 - self.w2) / 2
+      self.dig(self.g1, x, 0, 1.0, x + sh, nil)
+      text(x + self.w1, 10, self.s1, 0xE0C890)
+      text(18 + (34 - self.w3) / 2, 16, self.s2, 0xE8D8B0)
+
+    elif md == 5                                   # New Year: fireworks all over
+      var k = (now - self.bt) / 800.0
+      if k < 1 clear(self.col(0xFFFFFF, 0.6 * (1 - k))) end
+      self.fw(0, 52, t, true)
+      self.dig(self.g1, (52 - self.w1 + 1) / 2, 3, 1.0, (52 - self.w1) / 2 + sh, nil)
+    end
+  end
+end
+
+return Adventskalender()
