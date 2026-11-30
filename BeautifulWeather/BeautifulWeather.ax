@@ -1,12 +1,13 @@
 # @name    BeautifulWeather
 # @desc    Animated 16x16 weather symbols, big temperature and humidity, hourly curve; turn the knob for rain in the next 3 hours, wind with a wind rose, a 3-day forecast, sunrise/sunset and the moon with moonrise/moonset (52x16, Ulanzi TC002)
 # @author  Hank_the_Tank / Claude
-# @version 3.1
+# @version 3.2
 # @display 52x16
 # @config  lang  select "Language"           default=English options=English,Deutsch help="Language of the texts on the panel (rain page, weekdays)" group="Location"
 # @config  lat   number "Latitude"           default=52.52 min=-90 max=90 step=0.0001 group="Location"
 # @config  lon   number "Longitude"          default=13.40 min=-180 max=180 step=0.0001 group="Location"
 # @config  unit  select "Temperature unit"   default=C options=C,F group="Weather"
+# @config  usym  select "Unit symbol"        default=auto options=auto,degree,off help="auto: 12° beside humidity, 12°C alone. degree: only the °. off: number only (forecast too)" group="Weather"
 # @config  view  select "Graph"              default=auto options=auto,today,next24 help="auto: today (0-24 h) until 18:00, then the next 24 h" group="Weather"
 # @config  hum   select "Humidity"           default=beside options=beside,alternate,off help="beside: next to the temperature. alternate: takes turns with the temperature every 4 s" group="Weather"
 # @config  hcol  color  "Humidity colour"    default=#31B8DB group="Weather"
@@ -33,6 +34,7 @@ import string
 
 class BeautifulWeather
   var url, unit, view, wind, cloud, mcol, ncol, dur, hold, moon, lat, lon   # settings
+  var us, dg                                    # unit symbol: 0 off, 1 only the ° ring, 2 auto; ring drawn
   var st, bm, fb, rn, L, wp, bolt, sk, rb, rs8     # colour stops, glyphs, icon buffer, random table, layers, shapes
   var mh, mimg, mi, mr, mst, rs, ss, nev, mtw   # moon: hex images, decoded image, phase; rise/set
   var wk, wh, traw, tc5, hr, tg, tu, tx, hum, hcol, hraw, hg, hx, hc5, nar, ly                 # weather symbol, temperature, gradient, hourly values
@@ -57,6 +59,9 @@ class BeautifulWeather
     self.lat = store.get("lat")
     self.lon = store.get("lon")
     self.unit = store.get("unit")
+    var u = store.get("usym")
+    self.us = u == "aus" || u == "off" ? 0 : (u == "Grad" || u == "degree" ? 1 : 2)
+    self.dg = false
     self.view = store.get("view")
     self.wind = store.get("wind")
     self.cloud = store.get("cloud")
@@ -574,12 +579,13 @@ class BeautifulWeather
     if r < 0 g.push(10) end
     var s = str(r < 0 ? -r : r)
     for i : 0 .. size(s) - 1 g.push(int(s[i])) end
-    if f && !solo g.push(12) end
+    if f && !solo && self.us == 2 g.push(12) end
     self.tg = g
-    if solo self.tu = [f ? 12 : 13] end          # on its own: ° ring and unit, "11°C"
-    var deg = f && !solo ? 0 : 4                 # the ° ring: 3 px plus a gap
+    if solo && self.us == 2 self.tu = [f ? 12 : 13] end   # auto, on its own: ° ring and unit, "11°C"
+    var deg = self.us == 0 || (self.us == 2 && f && !solo) ? 0 : 4   # the ° ring: 3 px plus a gap
+    self.dg = deg > 0
     self.nar = false
-    var tw = self.wid(g, false) - 1 + deg + (solo ? 7 : 0)
+    var tw = self.wid(g, false) - 1 + deg + (self.tu != nil ? 7 : 0)
     self.tx = 17 + (35 - tw) / 2
     self.tc5 = self.grad(self.colour(self.traw))
     if self.hraw == nil || self.hum == "off" return end
@@ -1113,6 +1119,7 @@ class BeautifulWeather
     var off = self.tzo()
     var wd = self.de ? ["SO", "MO", "DI", "MI", "DO", "FR", "SA"] : ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
     var f = self.unit == "F"
+    var dr = self.us == 1 || (self.us == 2 && !f)   # ° ring after the high, ° after the low
     var j = 0
     for d : self.fd
       if d[1] == nil || d[2] == nil continue end
@@ -1123,9 +1130,9 @@ class BeautifulWeather
       if r < 0 g.push(10) end
       var s = str(r < 0 ? -r : r)
       for i : 0 .. size(s) - 1 g.push(int(s[i])) end
-      var bw = self.wid(g, false) - 1 + (f ? 0 : 4)
+      var bw = self.wid(g, false) - 1 + (dr ? 4 : 0)
       var lr = int(lo + (lo >= 0 ? 0.5 : -0.5))
-      var mn = str(lr) + (f ? "" : "°")
+      var mn = str(lr) + (dr ? "°" : "")
       var pr = d[3] != nil && d[3] >= 10 ? str(int(d[3])) + "%" : ""   # rain chance, top right
       var x = 17 + (35 - bw - 3 - text_ink_width(mn)) / 2
       var lab = "--"                              # weekday and date, or just the weekday next to the rain chance
@@ -1144,7 +1151,7 @@ class BeautifulWeather
       end
       self.fdd.push({"k": self.wkind(d[0] == nil ? nil : int(d[0])), "g": g, "c5": self.grad(self.colour(d[1])),
                      "x": x, "rx": x + bw + 3, "mn": mn, "mc": self.colour(d[2]), "pr": pr, "px": 52 - text_ink_width(pr),
-                     "lab": lab, "lc": j == 0 ? 0xF2F2F6 : 0xB8B8C4})
+                     "lab": lab, "lc": j == 0 ? 0xF2F2F6 : 0xB8B8C4, "dr": dr})
       j += 1
     end
   end
@@ -1319,7 +1326,7 @@ class BeautifulWeather
     var tt = alt ? t % 4.0 : t
     if ph == 0
       var x = self.glyphs(self.tg, self.tx, self.tc5, oy, tt, 0, sw)
-      if self.unit != "F" || self.tu != nil rect(x, self.ly, 3, 3, self.tc5[0]) end      # the ° ring
+      if self.dg rect(x, self.ly, 3, 3, self.tc5[0]) end      # the ° ring
       if self.tu != nil self.glyphs(self.tu, x + 4, self.tc5, oy, tt, size(self.tg), sw) end   # C or F
     end
     if self.hg != nil && (!alt || ph == 1)
@@ -1566,7 +1573,7 @@ class BeautifulWeather
     self.nar = false
     var x = self.glyphs(D["g"], D["x"] + ox, D["c5"], oy + 6, 9.0, 0, -99)
     self.nar = nr
-    if self.unit != "F" rect(x, oy + 6, 3, 3, D["c5"][0]) end
+    if D["dr"] rect(x, oy + 6, 3, 3, D["c5"][0]) end
     text(D["rx"] + ox, 16 + oy, D["mn"], D["mc"])
   end
 

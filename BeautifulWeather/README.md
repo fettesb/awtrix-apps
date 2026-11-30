@@ -1,6 +1,6 @@
 # Beautiful Weather for AWTRIX NG (Ulanzi TC002)
 
-**Version 3.1** · by Hank_the_Tank / Claude · for the **52×16 panel** of the Ulanzi TC002
+**Version 3.2** · by Hank_the_Tank / Claude · for the **52×16 panel** of the Ulanzi TC002
 
 ![Beautiful Weather on the Ulanzi TC002](images/1-uebersicht.gif)
 
@@ -147,6 +147,7 @@ All settings are on the **Apps** tab, behind the gear on the *BeautifulWeather* 
 | **Language** | English | `English` or `Deutsch` – texts on the panel (rain page, weekdays, date) |
 | **Latitude / Longitude** | 52.52 / 13.40 (Berlin) | Your location. **Set this first.** |
 | **Temperature unit** | C | `C` or `F` |
+| **Unit symbol** | auto | `auto`: `12°` beside the humidity, `12°C` on its own (Fahrenheit beside the humidity: `54F`) · `degree`: always just `12°` · `off`: only the number. Also applies to the 3-day forecast |
 | **Graph** | auto | `auto`: today until 18:00, then the next 24 h · `today`: 0–24 h of the current day · `next24`: the coming 24 hours |
 | **Humidity** | beside | `beside` the temperature, `alternate` every 4 s, or `off` |
 | **Humidity colour** | #31B8DB | Colour of the humidity value |
@@ -206,6 +207,7 @@ This is a test release. Useful feedback:
 - Weather data: [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 - Moonrise/moonset: low-precision lunar theory after Montenbruck & Pfleger, *Astronomy on the Personal Computer*.
 - Automatic page change: idea and first version by **DennsDJ** – thank you!
+- Unit symbol setting: idea by **Art P**.
 - Firmware: [AWTRIX NG](https://github.com/Blueforcer/awtrix-ng) by Blueforcer.
 
 ## Gallery
@@ -220,6 +222,7 @@ This is a test release. Useful feedback:
 
 ## Changelog
 
+- **3.2** – New *Unit symbol* setting: show the temperature with `°C`/`°F` as before, with just the `°`, or as the bare number – on the weather page and in the 3-day forecast. Idea by **Art P** – thank you!
 - **3.1** – Fix: when no weather data had arrived yet (for example the request to Open-Meteo failed), the moon and forecast pages stopped the script with `type_error ... line 1277`. That no longer happens. A failed request is now retried after one minute instead of 15, and the weather page shows its error code (e.g. `ERR 404`) instead of `...`, so you can see why there is no data.
 - **3.0** – Moon: the picture now matches the lit share to the percent. Before, eight fixed pictures were used, so at about 40 % the clock still showed a thin 15 % crescent. The clock now computes the moon for every percent from LeonCB's full and new moon, with a soft shadow line; mirrored south of the equator. The script is about 10 KB smaller.
 - **2.9** – Moon: the dark side is now visible in every phase. It was too dark for the LEDs, so on the clock only the lit part showed, a thin crescent without its disc. It now glows faintly in the same cool grey as the new moon, the lit part stays as it is.
