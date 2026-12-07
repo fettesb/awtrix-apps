@@ -1,6 +1,6 @@
 # Sunrise Alarm for AWTRIX NG (Ulanzi TC002)
 
-**Version 1.6** · by Hank_the_Tank / Claude · for the **52×16 panel** of the Ulanzi TC002
+**Version 1.7** · by Hank_the_Tank / Claude · for the **52×16 panel** of the Ulanzi TC002
 
 ![Sunrise Alarm on the Ulanzi TC002](images/cover.gif)
 
@@ -22,7 +22,7 @@ A **wake-up light** for your bedside table. While an alarm is set, the panel sho
 ## Features
 
 - **Two alarm times**, each for Mon–Fri, Sat–Sun or every day. A master switch turns both off when you are on holiday.
-- **Red night display.** While an alarm is set for the coming night, the clock takes over the panel from a chosen time (default 22:00): only the time in big red block digits with a leading zero (`01:00`), centred, with a steady colon that does not blink. Other apps stay out of the way. The brightness can drop to a low level for the night. Left and right show the other apps, and the red clock comes back after two minutes. **Awake early?** Press the middle button or the knob to end the night display for the rest of the night: the brightness goes back to normal, a quiet "Good morning!" appears and the clock returns to the rotation. An alarm that is still set rings anyway, with its sunrise.
+- **Red night display.** While an alarm is set for the coming night, the clock takes over the panel from a chosen time (default 22:00): only the time in big red block digits (`01:00`, or `1:00` in 12-hour format), centred, with a steady colon that does not blink. Other apps stay out of the way. The brightness can drop to a low level for the night. Left and right show the other apps, and the red clock comes back after two minutes. **Awake early?** Press the middle button or the knob to end the night display for the rest of the night: the brightness goes back to normal, a quiet "Good morning!" appears and the clock returns to the rotation. An alarm that is still set rings anyway, with its sunrise.
 - **Dark at night (optional).** Switch on *Hide the clock at night* and the panel stays completely dark during the night display. Press any button or the knob and the red time appears for a few seconds (default 10), then fades out again. While the time is visible, the buttons work as usual.
 - **Night display without an alarm (optional).** Switch on *Also without an alarm* and the red clock appears every night, from the start time until an end time you choose (default 06:30). On nights with an alarm, the alarm decides as before.
 - **Silent wake-up light.** On those nights without an alarm, the night display can end with a silent sunrise: the sky slowly gets lighter during the last minutes, without birdsong or bells. At the end time a quiet "Good morning!" appears, and the clock goes back to the rotation. Press the right button to end it early.
@@ -31,13 +31,14 @@ A **wake-up light** for your bedside table. While an alarm is set, the panel sho
 - **Snooze.** Press the left or middle button, or press the knob. A calm amber countdown shows the time left. You choose how often snoozing is allowed. After that, the snooze button ends the alarm.
 - **Good morning.** Press the right button, or press and hold the knob, to stop the alarm. A sun with rotating rays and "Good morning!" appear with a short chime. Then the clock returns to its previous brightness and goes back to the rotation.
 - **Up before the alarm?** Press the right button during the sunrise and the alarm is off for today.
-- **Day view.** In the rotation, the app shows a golden bell that swings in, with the next alarm time and how long until then (`IN 8:10 H`, or `ON SAT` for later days). A crossed-out bell means the alarm is off. You can hide the app from the rotation completely. It then only appears at night and for the alarm.
+- **Day view.** In the rotation, the app shows a golden bell that swings in, with the next alarm time and how long until then (`IN 8:10 H`, or `ON SAT` for later days, `SAT AM` in 12-hour format). A crossed-out bell means the alarm is off. You can hide the app from the rotation completely. It then only appears at night and for the alarm.
+- **12 or 24 hours.** By default the app shows the time the way your clock does (its own 24-hour and AM/PM settings). Or choose it under *Time format*: `24-hour` (`06:30`), `12-hour` (`6:30`) or `12-hour + AM/PM` (`6:30` with a small `PM` next to the digits). Alarm times can be typed either way, `18:30` or `6:30 PM`.
 - **Try it out.** Press the middle button in the day view to start a 20-second preview: sunrise, then the alarm. Stop it with the right button.
 - **Safe.** The app restores the brightness and the auto-brightness setting it changed, even after a restart in the middle of an alarm. If the panel was switched off, the sunrise switches it on and turns it off again afterwards. If nobody gets up, the ringing stops after a set time (default 15 minutes).
 
 ## Requirements
 
-- An **Ulanzi TC002** running **AWTRIX NG**, **firmware 1.1.7 or newer** (tested on 1.2.0). The bells, the birdsong and the chime use the TC002's built-in synthesizer, and the knob controls need 1.1.7.
+- An **Ulanzi TC002** running **AWTRIX NG**, **firmware 1.1.7 or newer** (tested on 1.3.0). The bells, the birdsong and the chime use the TC002's built-in synthesizer, and the knob controls need 1.1.7.
 - A **52×16** display. The layout is written for it and is not meant for 32×8 clocks.
 - No icons or sound files are needed. The bell, sun, sky and digits are drawn in code, and all sounds are synthesized.
 - An internet connection only for the correct time. The app makes no web requests.
@@ -62,13 +63,7 @@ New versions are announced on the clock itself – once your Hub account is conn
 
 ### Manual installation
 
-Only if you can't use the button:
-
-1. Open the AWTRIX web interface and go to the **Scripts** tab.
-2. Create a new script called **`SunriseAlarm`**, paste the contents of [`SunriseAlarm.ax`](SunriseAlarm.ax) and press **Save**.
-3. Set your alarm as described above.
-
-If the panel shows a red **`ERR:`**, the error message is shown next to the script in the Scripts tab. Please include it in your feedback.
+Without the Hub: in the **Scripts** tab of the AWTRIX web interface create a script **`SunriseAlarm`**, paste [`SunriseAlarm.ax`](SunriseAlarm.ax) and press **Save**.
 
 ## Controls
 
@@ -90,7 +85,7 @@ All settings are on the **Apps** tab, behind the gear on the *SunriseAlarm* row,
 | Group | Setting | Default | What it does |
 |---|---|---|---|
 | Alarm times | **Alarm on** | off | Master switch for both alarms |
-| | **Alarm time 1 / 2** | 06:30 / 08:30 | 24-hour time, e.g. `06:45` or `7:30` |
+| | **Alarm time 1 / 2** | 06:30 / 08:30 | e.g. `06:45`, `7:30` or `6:45 PM` |
 | | **Days for alarm 1 / 2** | Mon-Fri / Off | Mon-Fri, Sat-Sun, Daily or Off |
 | Night | **Red night display** | on | Only the time in red at night (master switch for the night display) |
 | | **Night display from** | 22:00 | When the night display starts. With an alarm it ends with the sunrise before it. |
@@ -111,6 +106,7 @@ All settings are on the **Apps** tab, behind the gear on the *SunriseAlarm* row,
 | | **Snoozes allowed** | 3 | Then the snooze button ends the alarm |
 | | **Stop ringing after** | 15 min | Ends the alarm if nobody gets up |
 | Display | **Show in app rotation** | on | Shows the next alarm during the day. Off: only at night and for the alarm. |
+|  | **Time format** | Like the clock | `Like the clock` follows the clock's own time settings (12/24 hours, AM/PM). Or `24-hour`, `12-hour`, `12-hour + AM/PM`. |
 
 ## Good to know
 
@@ -130,6 +126,7 @@ All settings are on the **Apps** tab, behind the gear on the *SunriseAlarm* row,
 
 ## Changelog
 
+- **1.7** – New option *Time format*: 12-hour or 24-hour time, optionally with AM/PM. By default the app follows the clock's own time settings. Alarm times can also be typed as `6:30 PM`. Thanks for the idea!
 - **1.6** – New option *Hide the clock at night*: the panel stays dark during the night display, and a press on any button or the knob shows the time for a few seconds (*Show the time for*, default 10 s). Off by default.
 - **1.5** – Fix: after the night display, the sunrise or the alarm, the clock could stay on the day view of this app for up to an hour. It now moves on to the next app right away.
 - **1.4** – The middle button or the knob ends the night display early. Left and right now reliably show the other apps for two minutes.

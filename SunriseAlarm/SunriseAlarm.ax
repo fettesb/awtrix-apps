@@ -1,18 +1,18 @@
 # @name    Sunrise Alarm
 # @desc    Inspired by Blueforcer's Super Alarm Clock (https://awtrix.de/script/ybNQ4zV5qxfS), made for grown-ups: a wake-up light with a sunrise before the alarm, only the time in red at night, gently rising bells, snooze and a good-morning greeting (52x16, Ulanzi TC002)
 # @author  Hank_the_Tank / Claude
-# @version 1.6
+# @version 1.7
 # @needs   audio.song
 # @display 52x16
 # @config  enabled bool   "Alarm on"                   default=false group="Alarm times" help="Master switch for both alarms."
-# @config  time1   text   "Alarm time 1 (HH:MM)"       default="06:30" maxlen=5 group="Alarm times"
+# @config  time1   text   "Alarm time 1 (HH:MM)"       default="06:30" maxlen=8 group="Alarm times" help="24-hour (18:30) or with AM/PM (6:30 PM)."
 # @config  days1   select "Days for alarm 1"           default=Mon-Fri options=Mon-Fri,Sat-Sun,Daily,Off group="Alarm times"
-# @config  time2   text   "Alarm time 2 (HH:MM)"       default="08:30" maxlen=5 group="Alarm times"
+# @config  time2   text   "Alarm time 2 (HH:MM)"       default="08:30" maxlen=8 group="Alarm times" help="24-hour (18:30) or with AM/PM (6:30 PM)."
 # @config  days2   select "Days for alarm 2"           default=Off options=Mon-Fri,Sat-Sun,Daily,Off group="Alarm times"
 # @config  night   bool   "Red night display"          default=true group="Night" help="From the start time on, the clock shows only the time in red - until the sunrise before the alarm."
-# @config  nfrom   text   "Night display from (HH:MM)" default="22:00" maxlen=5 group="Night"
+# @config  nfrom   text   "Night display from (HH:MM)" default="22:00" maxlen=8 group="Night"
 # @config  nalways bool   "Also without an alarm"      default=false group="Night" help="Night display every night, even when no alarm is set for the morning."
-# @config  nuntil  text   "Night display until (HH:MM)" default="06:30" maxlen=5 group="Night" help="End on nights without an alarm. With an alarm it ends with the sunrise before it."
+# @config  nuntil  text   "Night display until (HH:MM)" default="06:30" maxlen=8 group="Night" help="End on nights without an alarm. With an alarm it ends with the sunrise before it."
 # @config  ncol    color  "Night display colour"       default=#E00000 group="Night"
 # @config  nbright slider "Brightness at night"        default=4 min=0 max=100 unit=% group="Night" help="0 = leave the clock's brightness alone."
 # @config  nhide   bool   "Hide the clock at night"    default=false group="Night" help="The panel stays dark at night. Press a button to show the time for a few seconds."
@@ -28,8 +28,10 @@
 # @config  slimit  number "Snoozes allowed"            default=3 min=0 max=10 group="Snooze" help="After that, the snooze button ends the alarm."
 # @config  timeout number "Stop ringing after"         default=15 min=1 max=60 unit=min group="Snooze"
 # @config  show    bool   "Show in app rotation"       default=true group="Display" help="Shows the next alarm during the day. Off: appears only at night and for the alarm."
+# @config  tfmt    select "Time format"                default="Like the clock" options="Like the clock,24-hour,12-hour,12-hour + AM/PM" group="Display" help="'Like the clock' follows the clock's own time settings (12/24 h, AM/PM)."
 
 import math
+import string
 
 class SunriseAlarm
   var enabled, times, days, nightmode, nfrom, nalways, nuntil, nsun, free, fskip, ncol, nbright, nhide, nshow, vis, dawn, sbright, birds
@@ -37,7 +39,7 @@ class SunriseAlarm
   var songs, chime, zzz, chirp, vf                   # sounds, built once
   var bm, bell, wdn, ht, tt, sc, rc                  # digits, bell, gradients
   var state, shown, t0, da, demo, stage, cnt, wake, back, kl, blev, pw, tick
-  var marks, lastmin, ahead, nslot, nh, nm, nw, lab, lx
+  var marks, lastmin, ahead, nslot, nh, nm, nw, lab, lx, h24, ampm, lz
 
   def init()
     self.enabled = store.get("enabled")
@@ -64,6 +66,7 @@ class SunriseAlarm
     self.slimit = store.get("slimit")
     self.tout = store.get("timeout") * 60000
     self.showme = store.get("show")
+    self.tf()
     self.audio = sound.can("song")
 
     # Alarm sounds (without the volume line, which is added per stage)
@@ -133,14 +136,39 @@ class SunriseAlarm
     self.light(-1)                                   # restore the brightness after a restart in the middle of an alarm
   end
 
-  # "HH:MM" -> minute of the day, -1 if invalid
+  # "HH:MM" (24 h) or "H:MM AM/PM" -> minute of the day, -1 if invalid
   def hm(v)
     if type(v) != "string" return -1 end
-    var m = re.match("^(\\d\\d?):(\\d\\d)$", v)
+    var m = re.match("^ *(\\d\\d?):(\\d\\d) *([AaPp]\\.? *[Mm]?\\.?)? *$", v)
     if m == nil return -1 end
     var h = int(m[1])
     var n = int(m[2])
+    var p = size(m) > 3 && m[3] != nil && size(m[3]) > 0 ? m[3][0] : ""
+    if p != ""
+      if h < 1 || h > 12 return -1 end
+      h = h % 12 + (p == "P" || p == "p" ? 12 : 0)
+    end
     return h < 24 && n < 60 ? h * 60 + n : -1
+  end
+
+  # Time format from the setting, or the clock's own time settings ("Like the clock") - once a minute
+  def tf()
+    var f = str(store.get("tfmt"))
+    var k = f[0 .. 1]
+    self.lz = false
+    if k == "24" || k == "12"
+      self.h24 = k == "24"
+      self.ampm = string.find(f, "AM") >= 0
+    else
+      self.h24 = true
+      self.ampm = false
+      try
+        self.h24 = settings.get("time24h") != false
+        self.ampm = settings.get("timeShowAmPm") == true
+        self.lz = settings.get("timeLeadingZero") == true
+      except ..
+      end
+    end
   end
 
   def today()
@@ -179,11 +207,12 @@ class SunriseAlarm
     if best < 1440
       self.lab = "IN " + str(best / 60) + ":" + (best % 60 < 10 ? "0" : "") + str(best % 60) + " H"
     else
-      self.lab = "ON " + self.wdn[(wd + (cur + best) / 1440) % 7]
+      var wn = self.wdn[(wd + (cur + best) / 1440) % 7]
+      self.lab = self.h24 ? "ON " + wn : wn + (t < 720 ? " AM" : " PM")
     end
     self.lx = 17 + (35 - text_ink_width(self.lab)) / 2
-    self.nw = 2                                      # width of the alarm time in block digits
-    for d : [self.nh / 10, self.nh % 10, self.nm / 10, self.nm % 10] self.nw += d == 1 ? 5 : 7 end
+    var a = self.h24 ? self.nh : (self.nh + 11) % 12 + 1
+    self.nw = self.cw(a, self.nm, !self.h24 && !self.lz && a < 10)
   end
 
   def mark(s)
@@ -323,6 +352,7 @@ class SunriseAlarm
     self.tick += 1
     if cur != self.lastmin
       self.lastmin = cur
+      self.tf()
       self.plan(cur, weekday())
     end
     var st = self.state
@@ -498,15 +528,31 @@ class SunriseAlarm
     return self.mix(l[i], l[i + 1], f - i)
   end
 
-  # Time a:b in 6x10 block digits from row y; x < 0 = centred, lz = drop the leading zero
+  # Width of a:b in block digits; z = without the leading zero
+  def cw(a, b, z)
+    var w = 2                                        # colon 2 + gap 1, minus the last gap
+    for d : [a / 10, a % 10, b / 10, b % 10] w += d == 1 ? 5 : 7 end
+    return z ? w - 7 : w
+  end
+
+  # Time of day h:m (24 h) in the chosen format from row y; x < 0 = centred, bare = without AM/PM
+  def tod(h, m, x, y, c, bare)
+    var s = nil
+    var z = false
+    if !self.h24
+      if self.ampm && !bare s = h < 12 ? "AM" : "PM" end
+      h = (h + 11) % 12 + 1
+      z = !self.lz && h < 10
+    end
+    if x < 0 x = (width() - self.cw(h, m, z) - (s != nil ? text_ink_width(s) + 2 : 0)) / 2 end
+    x = self.clock(h, m, x, y, c, z)
+    if s != nil text(x + 1, y + 10, s, c) end          # level with the bottom of the digits, 2 px gap
+  end
+
+  # Time a:b in 6x10 block digits from row y; x < 0 = centred, lz = drop the leading zero; returns the x after it
   def clock(a, b, x, y, c, lz)
     var z = lz && a < 10
-    var tw = 2                                       # colon 2 + gap 1, minus the last gap
-    for j : 0 .. 3
-      var d = j == 0 ? a / 10 : (j == 1 ? a % 10 : (j == 2 ? b / 10 : b % 10))
-      if !(j == 0 && z) tw += d == 1 ? 5 : 7 end
-    end
-    if x < 0 x = (width() - tw) / 2 end
+    if x < 0 x = (width() - self.cw(a, b, z)) / 2 end
     for j : 0 .. 4
       var d = j == 0 ? a / 10 : (j == 1 ? a % 10 : (j == 3 ? b / 10 : b % 10))
       if j == 2                                      # colon, steady, no blinking
@@ -529,6 +575,7 @@ class SunriseAlarm
         x += 7
       end
     end
+    return x
   end
 
   # Sky for progress a (0 night .. 1 day), remembers the row colours
@@ -571,7 +618,7 @@ class SunriseAlarm
       clear()
       var v = self.vis - ms
       if !self.nhide || v > 0                       # fade out over the last 0.6 s
-        self.clock(hour(), minute(), -1, 3, self.nhide && v < 600 ? self.col(self.ncol, v / 600.0) : self.ncol, false)
+        self.tod(hour(), minute(), -1, 3, self.nhide && v < 600 ? self.col(self.ncol, v / 600.0) : self.ncol, false)
       end
       return
     end
@@ -593,7 +640,7 @@ class SunriseAlarm
           end
         end
       end
-      self.clock(hour(), minute(), -1, 3, self.mix(self.ncol, 0x1C0800, clamp((a - 0.2) * 2.5, 0.0, 1.0)), false)
+      self.tod(hour(), minute(), -1, 3, self.mix(self.ncol, 0x1C0800, clamp((a - 0.2) * 2.5, 0.0, 1.0)), false)
       return
     end
 
@@ -612,7 +659,7 @@ class SunriseAlarm
           pixel(int(26.5 + ca * r), int(8.5 + sa * r * 0.8), self.mix(self.rc[clamp(int(8 + sa * r * 0.8), 0, 15)], 0xFFFFFF, 0.7 - j * 0.2))
         end
       end
-      self.clock(hour(), minute(), -1, 3, self.mix(0x301000, 0x000000, k), false)
+      self.tod(hour(), minute(), -1, 3, self.mix(0x301000, 0x000000, k), false)
       return
     end
 
@@ -674,7 +721,7 @@ class SunriseAlarm
       return
     end
     var f = clamp(t * 2.5, 0.0, 1.0)
-    self.clock(self.nh, self.nm, 17 + (35 - self.nw) / 2, 0, self.col(0xFFD27A, f), false)
+    self.tod(self.nh, self.nm, 17 + (35 - self.nw) / 2, 0, self.col(0xFFD27A, f), true)
     text(self.lx, 16, self.lab, self.col(0x9A8A70, clamp(t * 2.5 - 0.6, 0.0, 1.0)))
   end
 end
